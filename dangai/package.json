@@ -1,0 +1,10 @@
+{
+  "name": "dangai-battle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "弹盖 - 2D 弹瓶盖对战（单机 + 联机）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

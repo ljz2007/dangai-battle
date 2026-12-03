@@ -1,0 +1,20 @@
+# 依赖
+node_modules/
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 运行产物
+diag/*.log
+diag/shots/
+
+# 本地产物（不属于源码）
+_backup/
+.workbuddy/
+*.genie
+
+# 导出的临时副本
+diag/_*.js

@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>弹盖 · 双人对战</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #14181f; color: #eef2f7;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #app { display: flex; flex-direction: column; height: 100%; max-width: 1100px; margin: 0 auto; }
+
+  #hud { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 14px; background: #1d232d; border-bottom: 1px solid #2c3543; flex-wrap: wrap; }
+  #score { font-size: 20px; font-weight: 700; letter-spacing: 1px; }
+  #score .p1 { color: #ff6b6b; } #score .p2 { color: #5b9dff; }
+  #meta { display: flex; gap: 14px; font-size: 13px; color: #aeb9c9; }
+  #meta b { color: #eef2f7; }
+  #turnInfo { font-size: 14px; font-weight: 600; }
+
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 14px; }
+  canvas { display: block; touch-action: none; border-radius: 6px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+
+  #controls { display: flex; align-items: center; justify-content: center; gap: 18px;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: #1d232d; border-top: 1px solid #2c3543; }
+  #hint { font-size: 13px; color: #aeb9c9; text-align: center; min-height: 18px; }
+
+  .btn { border: none; border-radius: 10px; padding: 12px 20px; font-size: 15px; font-weight: 600;
+    color: #fff; background: #344054; cursor: pointer; touch-action: manipulation; }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn.green { background: #2e7d52; } .btn.blue { background: #2b6cb0; }
+
+  #powerBtn { width: 104px; height: 104px; border-radius: 50%; border: none; padding: 0;
+    position: relative; touch-action: none; cursor: pointer; background: #2a3240; }
+  #powerRing { position: absolute; inset: 5px; border-radius: 50%;
+    background: conic-gradient(rgba(255,255,255,.1) 0deg); }
+  #powerInner { position: absolute; inset: 13px; border-radius: 50%; background: #1d232d;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 12px; font-weight: 700; line-height: 1.3; color: #eef2f7; }
+  #cancelBtn { position: absolute; left: 50%; bottom: calc(100% + 88px); transform: translateX(-50%);
+    width: 74px; height: 74px; border-radius: 50%; background: #b0261e; border: 3px dashed #ff9a8f;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 12px; font-weight: 700; line-height: 1.3; color: #fff; opacity: 0;
+    pointer-events: none; transition: opacity .12s, transform .12s; z-index: 5;
+    box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+  #cancelBtn.show { opacity: 1; }
+  #cancelBtn.over { background: #e53935; transform: translateX(-50%) scale(1.12); }
+
+  .mask { position: fixed; inset: 0; background: rgba(8,11,16,.82); display: flex;
+    align-items: center; justify-content: center; padding: 20px; z-index: 10; }
+  .mask.hidden { display: none; }
+  .panel { background: #222a36; border: 1px solid #38445a; border-radius: 16px; padding: 24px;
+    max-width: 460px; width: 100%; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+  .panel h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: 4px; }
+  .panel h2 { margin: 0 0 12px; font-size: 22px; }
+  .panel p { color: #b9c4d4; font-size: 14px; line-height: 1.7; margin: 8px 0 18px; }
+  .opts { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px; }
+  .opt { border: 1px solid #46536a; background: #2b3444; color: #cdd6e4; border-radius: 10px;
+    padding: 10px 14px; font-size: 14px; cursor: pointer; }
+  .opt.sel { background: #3d6fb4; border-color: #6fa0e8; color: #fff; font-weight: 700; }
+  .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .hidden { display: none !important; }
+
+  /* 玩法卡片 */
+  .playlist { display:flex; flex-direction:column; gap:10px; margin:6px 0 18px; }
+  .playcard { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left;
+    border:1px solid #46536a; background:#2b3444; border-radius:12px; padding:14px 16px; cursor:pointer; }
+  .playcard b { font-size:16px; color:#eef2f7; }
+  .playcard span { font-size:12px; color:#9fb0c6; }
+  .playcard[data-play]:active { transform:scale(.98); border-color:#6fa0e8; }
+  .playcard.disabled { opacity:.45; cursor:default; background:#242b36; }
+
+  /* 赛制滚轮 */
+  .wheel-wrap { position:relative; margin:6px 0 14px; }
+  .wheel { position:relative; height:200px; overflow:hidden; border-radius:12px;
+    background:linear-gradient(180deg,#2b3444 0%,#222a36 50%,#2b3444 100%);
+    -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 30%,#000 70%,transparent 100%);
+    mask-image:linear-gradient(180deg,transparent 0%,#000 30%,#000 70%,transparent 100%); }
+  .wheel-center { position:absolute; left:8px; right:8px; top:80px; height:40px; border-radius:10px;
+    background:rgba(94,140,210,.22); border:1px solid rgba(120,170,240,.5); pointer-events:none; z-index:2; }
+  .wheel-list { position:relative; height:100%; overflow-y:auto; padding:80px 0; scrollbar-width:none; }
+  .wheel-list::-webkit-scrollbar { display:none; }
+  .wheel-item { height:40px; display:flex; align-items:center; justify-content:center;
+    font-size:20px; font-weight:600; color:#8c9bb0; transition:color .12s,transform .12s; }
+  .wheel-item.cur { color:#fff; font-size:24px; transform:scale(1.06); }
+  .win-note { font-size:14px; color:#bcd0ea; margin:-4px 0 16px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div id="score"><span class="p1">玩家1</span> <b id="s0">0</b> : <b id="s1">0</b> <span class="p2">玩家2</span></div>
+    <div id="meta">
+      <span>第 <b id="gno">1</b> 局</span>
+      <span>回合 <b id="rno">0</b>/60</span>
+      <span>命中 <b id="hit0" class="p1">0</b>:<b id="hit1" class="p2">0</b></span>
+      <span id="boLabel">三局两胜</span>
+    </div>
+    <div id="turnInfo">轮到 玩家1</div>
+  </div>
+
+  <div id="stage"><canvas id="cv" width="860" height="860"></canvas></div>
+
+  <div id="controls">
+    <div id="hint">拖动虚线端的小圆圈调整方向，然后长按力度盘蓄力发射</div>
+    <button id="drawBtn" class="btn" disabled>请求平局</button>
+    <button id="powerBtn" aria-label="力度盘"><div id="cancelBtn">松手<br>取消</div><div id="powerRing"></div><div id="powerInner">长按<br>蓄力</div></button>
+  </div>
+</div>
+
+<div class="mask" id="startMask">
+  <!-- 第一步：模式选择 -->
+  <div class="panel" id="panelMode">
+    <h1>弹 盖</h1>
+    <p>正方形桌面，三面有墙、一面开口。轮流弹击瓶盖，<br>用台球式碰撞把对方弹出开口即获胜。<br>自己掉出开口则自己输。每局以猜拳定先手。</p>
+    <button class="btn green" id="modeLocal" style="width:100%">单机模式</button>
+    <button class="btn blue" id="modeOnline" style="width:100%;margin-top:10px">联机模式</button>
+  </div>
+  <!-- 第二步：玩法选择 -->
+  <div class="panel hidden" id="panelPlay">
+    <h2>选择玩法</h2>
+    <p>挑一个玩法开始吧</p>
+    <div class="playlist">
+      <div class="playcard" data-play="duo"><b>双人对战</b><span>两人轮流弹击，把对方弹出开口即胜</span></div>
+      <div class="playcard disabled"><b>三人对战</b><span>敬请期待</span></div>
+      <div class="playcard disabled"><b>团队赛</b><span>敬请期待</span></div>
+      <div class="playcard disabled"><b>自由混战</b><span>敬请期待</span></div>
+    </div>
+    <button class="btn" id="playBack" style="width:100%">返回</button>
+  </div>
+  <!-- 第三步：赛制选择 -->
+  <div class="panel hidden" id="panelFormat">
+    <h2>选择赛制</h2>
+    <p>上下滑动选择总局数（3 起的奇数）</p>
+    <div class="wheel-wrap">
+      <div class="wheel">
+        <div class="wheel-center"></div>
+        <div class="wheel-list" id="wheelList"></div>
+      </div>
+    </div>
+    <div class="win-note" id="winNote"></div>
+    <button class="btn green" id="formatConfirm" style="width:100%">确认</button>
+    <button class="btn" id="formatBack" style="width:100%;margin-top:10px">返回</button>
+  </div>
+</div>
+
+<div class="mask hidden" id="msgMask">
+  <div class="panel">
+    <h2 id="msgTitle">提示</h2>
+    <p id="msgBody"></p>
+    <div class="row" id="msgRow"><button class="btn green" id="msgOk">继续</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // 记住发布平台访问凭据（sharecode），保证站内跳转与邀请链接不丢失
+  try {
+    var _scm = location.search.match(/[?&]sharecode=([^&]+)/);
+    if (_scm) localStorage.setItem('dangai_sharecode', decodeURIComponent(_scm[1]));
+  } catch (e) {}
+
+  var S = 620;                // 正方形场地边长（物理坐标 0..S）
+  var PAD = 120;              // 场地四周留白，保证贴边时瞄准手柄仍在画布内可见可拖
+  var CW = S + PAD * 2;       // 画布逻辑尺寸（正方形，含留白）
+  var R = 22;                 // 盖子半径（直径对应 42mm）
+  var PR = R * 2;             // 圆柱半径 = 盖子 2 倍
+  var MAX_SPEED = 3000;       // 满力初速度 px/s（V2 玩家调参）
+  var FRICTION = 2100;        // 桌面摩擦减速度 px/s²（V2 玩家调参）
+  var REST_WALL = 0.80;       // 墙反弹系数
+  var REST_PILLAR = 0.86;     // 圆柱反弹系数
+  var REST_COVER = 0.35;      // 盖-盖反弹系数（V2 玩家调参≈真实瓶盖的偏黏碰撞）
+  var STOP_SPEED = 9;         // 静止阈值
+  var FIXED = 1 / 240;        // 物理固定步长
+  var MIN_POWER = 0.02;       // 最小力度
+  var CHARGE_RATE = 1800;     // 蓄力精度：每秒增加的速度（速/秒），固定不变
+  var CHARGE_TIME = MAX_SPEED / CHARGE_RATE;  // 蓄满时间由满速自动算出，改满速时精度不变
+  var HANDLE_LEN = 96;        // 虚线手柄长度
+  var HANDLE_R = 13;          // 手柄圆半径
+  var ARROW_LEN = 58;         // 实心箭头长度
+
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var stage = document.getElementById('stage');
+  var powerBtn = document.getElementById('powerBtn');
+  var powerRing = document.getElementById('powerRing');
+  var powerInner = document.getElementById('powerInner');
+  var cancelBtn = document.getElementById('cancelBtn');
+  var drawBtn = document.getElementById('drawBtn');
+  var hintEl = document.getElementById('hint');
+  var startMask = document.getElementById('startMask');
+  var msgMask = document.getElementById('msgMask');
+  var msgTitle = document.getElementById('msgTitle');
+  var msgBody = document.getElementById('msgBody');
+  var msgRow = document.getElementById('msgRow');
+  var s0 = document.getElementById('s0'), s1 = document.getElementById('s1');
+  var gnoEl = document.getElementById('gno'), rnoEl = document.getElementById('rno');
+  var hit0El = document.getElementById('hit0'), hit1El = document.getElementById('hit1');
+  var boLabel = document.getElementById('boLabel'), turnInfo = document.getElementById('turnInfo');
+
+  var state = 'menu';         // menu | rps | aim | charging | simulating | dialog | over
+  var bestOf = 3;
+  var winsNeeded = 2;
+  var wins = [0, 0];
+  var hits = [0, 0];          // 每局双方命中数：在自己的回合撞到对方 +1（每回合封顶 1 次）
+  var roundHitCounted = false; // 本回合是否已记过命中
+  var gameNo = 1;
+  var round = 0;
+  var currentPlayer = 0;
+  var lastLoser = 0;
+  var firstDrawRequester = null;
+  var covers = [];
+  var pillar = { x: S / 2, y: S / 2, r: PR };
+  var aimAngle = 0;
+  var power = 0;
+  var dragging = false;
+  var simTime = 0, stillTime = 0, acc = 0, lastT = 0;
+  var woodPattern = null;
+  var rpsPick = [null, null];
+  var rpsNames = ['石头', '剪刀', '布'];
+
+  function names(i) { return i === 0 ? '玩家1' : '玩家2'; }
+  function colors(i) { return i === 0 ? '#e53935' : '#1e88e5'; }
+
+  function resetCovers() {
+    covers = [
+      { x: S * 0.25, y: S / 2, vx: 0, vy: 0, r: R, owner: 0, active: true },
+      { x: S * 0.75, y: S / 2, vx: 0, vy: 0, r: R, owner: 1, active: true }
+    ];
+  }
+
+  function setTurn(p) {
+    currentPlayer = p;
+    aimAngle = (p === 0) ? 0 : Math.PI;
+    power = 0;
+    state = 'aim';
+    updateHUD();
+    updateControls();
+  }
+
+  // ---------- 猜拳定先手 ----------
+  function rpsStart() {
+    state = 'rps';
+    rpsPick = [null, null];
+    updateControls();
+    showRpsStep(0);
+  }
+
+  function showRpsStep(p) {
+    showDialog('猜拳 · 定先手', names(p) + ' 请出拳（另一位玩家请回避屏幕）', null, null, [
+      { text: '石头', cls: 'blue', fn: function () { rpsPick[p] = 0; (p === 0) ? showRpsStep(1) : rpsResult(); } },
+      { text: '剪刀', cls: 'blue', fn: function () { rpsPick[p] = 1; (p === 0) ? showRpsStep(1) : rpsResult(); } },
+      { text: '布', cls: 'blue', fn: function () { rpsPick[p] = 2; (p === 0) ? showRpsStep(1) : rpsResult(); } }
+    ]);
+  }
+
+  function rpsResult() {
+    var a = rpsPick[0], b = rpsPick[1];
+    var win = -1;
+    if (a !== b) {
+      if ((a === 0 && b === 1) || (a === 1 && b === 2) || (a === 2 && b === 0)) win = 0;
+      else win = 1;
+    }
+    if (win === -1) {
+      showDialog('猜拳结果', '双方都出「' + rpsNames[a] + '」，平局，重新猜拳。', '重新猜拳', function () { rpsStart(); });
+    } else {
+      var chosen = (win === 0) ? rpsNames[a] : rpsNames[b];
+      showDialog('猜拳结果', names(win) + ' 出「' + chosen + '」获胜，由 ' + names(win) + ' 先手。',
+        '开始对局', function () { hideDialog(); setTurn(win); });
+    }
+  }
+
+  function startGame() {
+    wins = [0, 0]; hits = [0, 0]; roundHitCounted = false; gameNo = 1; firstDrawRequester = null;
+    winsNeeded = (bestOf + 1) / 2;
+    resetCovers();
+    updateHUD();
+    startMask.classList.add('hidden');
+    rpsStart();
+  }
+
+  function nextGame() {
+    gameNo++; round = 0; hits = [0, 0]; roundHitCounted = false; firstDrawRequester = null;
+    resetCovers();
+    updateHUD();   // 下一局立即刷新轮数等 HUD，不要等到猜拳结束
+    hideDialog();
+    rpsStart();
+  }
+
+  function currentCover() {
+    for (var i = 0; i < covers.length; i++) if (covers[i].owner === currentPlayer) return covers[i];
+    return null;
+  }
+
+  function otherCover() {
+    for (var i = 0; i < covers.length; i++) if (covers[i].owner !== currentPlayer) return covers[i];
+    return null;
+  }
+
+  function launch() {
+    var p = Math.max(MIN_POWER, power);
+    var c = currentCover();
+    if (!c || !c.active) return;
+    var sp = MAX_SPEED * p;
+    c.vx = Math.cos(aimAngle) * sp;
+    c.vy = Math.sin(aimAngle) * sp;
+    round++;
+    roundHitCounted = false;
+    state = 'simulating';
+    simTime = 0; stillTime = 0; acc = 0; power = 0;
+    updateHUD(); updateControls();
+  }
+
+  function stepPhysics(dt) {
+    var i, c, sp;
+    for (i = 0; i < covers.length; i++) {
+      c = covers[i];
+      if (!c.active) continue;
+      sp = Math.hypot(c.vx, c.vy);
+      if (sp > 0) {
+        var ns = Math.max(0, sp - FRICTION * dt);
+        var k = ns / sp; c.vx *= k; c.vy *= k;
+      }
+      c.x += c.vx * dt; c.y += c.vy * dt;
+
+      // 三面墙：左、右、上
+      if (c.x - c.r < 0) { c.x = c.r; if (c.vx < 0) c.vx = -c.vx * REST_WALL; }
+      if (c.x + c.r > S) { c.x = S - c.r; if (c.vx > 0) c.vx = -c.vx * REST_WALL; }
+      if (c.y - c.r < 0) { c.y = c.r; if (c.vy < 0) c.vy = -c.vy * REST_WALL; }
+      // 下方开口：圆心越过边界即掉出
+      if (c.y > S) c.active = false;
+    }
+
+    // 盖-圆柱
+    for (i = 0; i < covers.length; i++) {
+      c = covers[i];
+      if (!c.active) continue;
+      var dx = c.x - pillar.x, dy = c.y - pillar.y;
+      var d = Math.hypot(dx, dy), min = c.r + pillar.r;
+      if (d < min && d > 0.0001) {
+        var nx = dx / d, ny = dy / d;
+        c.x = pillar.x + nx * min; c.y = pillar.y + ny * min;
+        var vn = c.vx * nx + c.vy * ny;
+        if (vn < 0) { c.vx -= (1 + REST_PILLAR) * vn * nx; c.vy -= (1 + REST_PILLAR) * vn * ny; }
+      }
+    }
+
+    // 盖-盖
+    var a = covers[0], b = covers[1];
+    if (a.active && b.active) {
+      var ddx = b.x - a.x, ddy = b.y - a.y;
+      var dd = Math.hypot(ddx, ddy), mn = a.r + b.r;
+      if (dd < mn && dd > 0.0001) {
+        var nnx = ddx / dd, nny = ddy / dd;
+        var overlap = (mn - dd) / 2;
+        a.x -= nnx * overlap; a.y -= nny * overlap;
+        b.x += nnx * overlap; b.y += nny * overlap;
+        var rvx = a.vx - b.vx, rvy = a.vy - b.vy;
+        var vn2 = rvx * nnx + rvy * nny;
+        if (vn2 > 0) {   // V2 修正：原 vn2<0 符号错误导致撞击冲量从不触发
+          var imp = -(1 + REST_COVER) * vn2 / 2;
+          a.vx += imp * nnx; a.vy += imp * nny;
+          b.vx -= imp * nnx; b.vy -= imp * nny;
+          // 命中统计：本回合发射方撞到对方，记 1 次（每回合封顶）
+          if (!roundHitCounted) {
+            roundHitCounted = true;
+            hits[currentPlayer]++;
+          }
+        }
+      }
+    }
+  }
+
+  function checkSimEnd(dt) {
+    if (state !== 'simulating') return;      // 已判过局就不再重复检查
+    var moving = false;
+    for (var i = 0; i < covers.length; i++) {
+      var c = covers[i];
+      if (c.active && Math.hypot(c.vx, c.vy) > STOP_SPEED) { moving = true; break; }
+    }
+    stillTime = moving ? 0 : stillTime + dt;
+    if (stillTime > 0.35 || simTime > 16) finishTurn();
+  }
+
+  function finishTurn() {
+    if (state !== 'simulating') return;      // 一枪只判一次：否则每帧都会重复计分（曾导致一局直接 2:0）
+    var self = currentCover(), opp = otherCover();
+    var selfOut = !self || !self.active;
+    var oppOut = !opp || !opp.active;
+    var shooter = currentPlayer;
+
+    if (round >= 60) {
+      if (hits[0] > hits[1]) awardGame(0, '满60回合，命中 ' + hits[0] + ':' + hits[1] + '，命中多者获胜');
+      else if (hits[1] > hits[0]) awardGame(1, '满60回合，命中 ' + hits[0] + ':' + hits[1] + '，命中多者获胜');
+      else drawGame('满60回合，双方命中相同（' + hits[0] + ':' + hits[1] + '），本局判平');
+      return;
+    }
+    if (selfOut && oppOut) { awardGame(1 - shooter, '双方同时掉出开口，发射方判负'); return; }
+    if (selfOut) { awardGame(1 - shooter, names(shooter) + '自己掉出开口'); return; }
+    if (oppOut) { awardGame(shooter, names(shooter) + '把对方弹出开口'); return; }
+    setTurn(1 - shooter);
+  }
+
+  // 小局结束：只告知谁赢了本小局 + 3 秒倒计时进入下一小局，不询问（与联机版一致）
+  var autoNextTimer = null, autoNextTick = null;
+  function autoNextRound(title, head, reason) {
+    var next = gameNo + 1, left = 3;
+    showDialog(title,
+      head +
+      '<br><span style="font-size:13px;color:#8a6a3a">' + reason + '</span>' +
+      '<br><br>当前比分 <b style="font-size:18px">' + wins[0] + ' : ' + wins[1] + '</b>' +
+      '<br><span id="localCd" style="font-size:13px;color:#a07030"></span>',
+      '', null, []);
+    var paint = function () {
+      var el = document.getElementById('localCd');
+      if (el) el.textContent = '第 ' + next + ' 小局将在 ' + Math.max(left, 0) + ' 秒后开始';
+    };
+    paint();
+    if (autoNextTimer) clearTimeout(autoNextTimer);
+    if (autoNextTick) clearInterval(autoNextTick);
+    autoNextTick = setInterval(function () {
+      left--; paint();
+      if (left <= 0) { clearInterval(autoNextTick); autoNextTick = null; }
+    }, 1000);
+    autoNextTimer = setTimeout(function () {
+      autoNextTimer = null;
+      if (autoNextTick) { clearInterval(autoNextTick); autoNextTick = null; }
+      hideDialog(); nextGame();
+    }, 3000);
+  }
+
+  function awardGame(winner, reason) {
+    wins[winner]++;
+    lastLoser = 1 - winner;
+    updateHUD();
+    if (wins[winner] >= winsNeeded) {
+      state = 'over';
+      if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
+      if (autoNextTick) { clearInterval(autoNextTick); autoNextTick = null; }
+      showDialog('比赛结束', reason + '<br><br><b style="color:' + colors(winner) + ';font-size:20px">' +
+        names(winner) + ' 赢得整场比赛！</b>' +
+        '<br><br>最终比分 <b style="font-size:19px">' + wins[0] + ' : ' + wins[1] + '</b>', '', null, [
+        { text: '再来一局', cls: 'green', fn: function () { hideDialog(); startGame(); } },
+        { text: '返回主页', cls: 'blue', fn: goHome }
+      ]);
+    } else {
+      state = 'dialog';        // 退出模拟态，等 3 秒倒计时进下一小局
+      updateControls();
+      autoNextRound('小局结束',
+        '<b style="color:' + colors(winner) + ';font-size:20px">' + names(winner) + ' 赢得本小局</b>',
+        reason);
+    }
+  }
+
+  function drawGame(reason) {
+    state = 'dialog';
+    updateControls();
+    autoNextRound('小局平局', '<b style="color:#8a4a10;font-size:20px">本小局平局</b>', reason);
+  }
+
+  function goHome() {
+    if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
+    if (autoNextTick) { clearInterval(autoNextTick); autoNextTick = null; }
+    state = 'menu';
+    hideDialog();
+    startMask.classList.remove('hidden');
+    showPanel('mode');
+    updateHUD();
+  }
+
+  function requestDraw() {
+    if (round < 30 || (state !== 'aim')) return;
+    var requester = currentPlayer, other = 1 - requester;
+    state = 'dialog';
+    showDialog('平局请求', names(requester) + ' 请求平局。<br>请 ' + names(other) + ' 选择是否同意。',
+      null, null, [
+        { text: '同意', cls: 'green', fn: function () { drawGame('双方同意平局'); } },
+        { text: '不同意', cls: 'blue', fn: function () {
+            if (firstDrawRequester === null) firstDrawRequester = requester;
+            hideDialog(); setTurn(requester);
+          } }
+      ]);
+  }
+
+  function showDialog(title, body, okText, okFn, buttons) {
+    msgTitle.innerHTML = title;
+    msgBody.innerHTML = body;
+    msgRow.innerHTML = '';
+    if (buttons) {
+      buttons.forEach(function (b) {
+        var el = document.createElement('button');
+        el.className = 'btn ' + b.cls; el.textContent = b.text;
+        el.onclick = function () { b.fn(); };
+        msgRow.appendChild(el);
+      });
+    } else {
+      var el = document.createElement('button');
+      el.className = 'btn green'; el.textContent = okText || '继续';
+      el.onclick = okFn || function () { hideDialog(); };
+      msgRow.appendChild(el);
+    }
+    msgMask.classList.remove('hidden');
+  }
+  function hideDialog() { msgMask.classList.add('hidden'); }
+
+  function updateHUD() {
+    s0.textContent = wins[0]; s1.textContent = wins[1];
+    hit0El.textContent = hits[0]; hit1El.textContent = hits[1];
+    gnoEl.textContent = gameNo; rnoEl.textContent = round;
+    boLabel.textContent = formatLabel(bestOf);
+    turnInfo.innerHTML = '轮到 <b style="color:' + colors(currentPlayer) + '">' + names(currentPlayer) + '</b>';
+    turnInfo.style.color = colors(currentPlayer);
+  }
+
+  function updateControls() {
+    var canDraw = (round >= 30 && state === 'aim');
+    drawBtn.disabled = !canDraw;
+    drawBtn.textContent = (firstDrawRequester !== null) ? '已请求平局' : '请求平局';
+    if (state === 'charging') powerInner.innerHTML = '松开<br>发射';
+    else powerInner.innerHTML = '长按<br>蓄力';
+    if (state === 'aim') hintEl.textContent = '拖动虚线端的小圆圈调整方向，然后长按力度盘蓄力发射';
+    else if (state === 'charging') hintEl.textContent = '蓄力中……松开力度盘即可发射';
+    else if (state === 'simulating') hintEl.textContent = '盖子滚动中，等待停稳……';
+    else if (state === 'rps') hintEl.textContent = '猜拳定先手';
+    else hintEl.textContent = '';
+  }
+
+  function updatePowerRing() {
+    var deg = power * 360;
+    powerRing.style.background = 'conic-gradient(#e53935 0deg, #fdd835 ' + (deg / 2) +
+      'deg, #43a047 ' + deg + 'deg, rgba(255,255,255,.1) ' + deg + 'deg)';
+  }
+
+  // ---------- 绘制 ----------
+  function makeWood() {
+    var p = document.createElement('canvas'); p.width = S; p.height = S;
+    var g = p.getContext('2d');
+    var grad = g.createLinearGradient(0, 0, S, S);
+    grad.addColorStop(0, '#caa16c'); grad.addColorStop(0.5, '#bd915c'); grad.addColorStop(1, '#c79a64');
+    g.fillStyle = grad; g.fillRect(0, 0, S, S);
+    g.strokeStyle = 'rgba(120,80,40,.10)'; g.lineWidth = 2;
+    for (var y = 12; y < S; y += 26) {
+      g.beginPath(); g.moveTo(0, y);
+      for (var x = 0; x <= S; x += 40) g.lineTo(x, y + Math.sin(x / 70 + y) * 3);
+      g.stroke();
+    }
+    return ctx.createPattern(p, 'no-repeat');
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, CW, CW);
+    ctx.fillStyle = '#10141b'; ctx.fillRect(0, 0, CW, CW);   // 场地外的留白区域
+    ctx.save();
+    ctx.translate(PAD, PAD);                                  // 物理坐标 0..S 平移到画布中央
+
+    if (!woodPattern) woodPattern = makeWood();
+    ctx.fillStyle = woodPattern; ctx.fillRect(0, 0, S, S);
+
+    // 三面墙
+    ctx.strokeStyle = '#5b3d22'; ctx.lineWidth = 14; ctx.lineCap = 'square';
+    ctx.beginPath();
+    ctx.moveTo(7, S); ctx.lineTo(7, 7); ctx.lineTo(S - 7, 7); ctx.lineTo(S - 7, S);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(14, S); ctx.lineTo(14, 14); ctx.lineTo(S - 14, 14); ctx.lineTo(S - 14, S); ctx.stroke();
+
+    // 开口提示
+    ctx.strokeStyle = '#d64545'; ctx.lineWidth = 4; ctx.setLineDash([14, 10]);
+    ctx.beginPath(); ctx.moveTo(16, S - 6); ctx.lineTo(S - 16, S - 6); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(180,50,50,.8)'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('开 口 · 掉 出 即 淘 汰', S / 2, S - 16);
+
+    // 圆柱障碍物
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
+    var pg = ctx.createRadialGradient(pillar.x - 12, pillar.y - 12, 4, pillar.x, pillar.y, pillar.r);
+    pg.addColorStop(0, '#9aa5b1'); pg.addColorStop(1, '#5b6674');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(pillar.x, pillar.y, pillar.r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#3f4855'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('圆柱', pillar.x, pillar.y + 5);
+
+    // 盖子
+    for (var i = 0; i < covers.length; i++) {
+      var c = covers[i];
+      if (!c.active) continue;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 4;
+      var cg = ctx.createRadialGradient(c.x - 7, c.y - 7, 2, c.x, c.y, c.r);
+      cg.addColorStop(0, i === 0 ? '#ff8a8a' : '#8ab4ff');
+      cg.addColorStop(1, colors(c.owner));
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r - 6, 0, Math.PI * 2); ctx.stroke();
+      if (c.owner === currentPlayer && (state === 'aim' || state === 'charging')) {
+        ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 7, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+
+    // 瞄准控件
+    if (state === 'aim' || state === 'charging') {
+      var cur = currentCover();
+      if (cur && cur.active) drawAim(cur);
+    }
+    ctx.restore();
+  }
+
+  function drawAim(c) {
+    var dx = Math.cos(aimAngle), dy = Math.sin(aimAngle);
+    var col = colors(currentPlayer);
+    // 引导线（方向指示，长度随力度变化，不预测碰撞）
+    var guideLen = 70 + power * 210;
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.setLineDash([7, 7]);
+    ctx.beginPath(); ctx.moveTo(c.x + dx * (c.r + 4), c.y + dy * (c.r + 4));
+    ctx.lineTo(c.x + dx * guideLen, c.y + dy * guideLen); ctx.stroke(); ctx.setLineDash([]);
+
+    // 实心箭头（弹射方向）
+    var ex = c.x + dx * ARROW_LEN, ey = c.y + dy * ARROW_LEN;
+    ctx.strokeStyle = col; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(ex, ey); ctx.stroke();
+    var ah = 13, px = -dy, py = dx;
+    ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(ex + dx * 10, ey + dy * 10);
+    ctx.lineTo(ex - dx * 6 + px * ah, ey - dy * 6 + py * ah);
+    ctx.lineTo(ex - dx * 6 - px * ah, ey - dy * 6 - py * ah);
+    ctx.closePath(); ctx.fill();
+
+    // 虚线长棍 + 末端小圆圈（拖动柄），PAD 留白保证贴边时仍可见可拖
+    var hx = c.x - dx * HANDLE_LEN, hy = c.y - dy * HANDLE_LEN;
+    ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.setLineDash([9, 7]);
+    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(hx, hy); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = col; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(hx, hy, HANDLE_R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  function loop(t) {
+    var dt = Math.min(0.05, (t - lastT) / 1000 || 0); lastT = t;
+    if (state === 'charging') {
+      power = Math.min(1, power + dt / CHARGE_TIME);
+      updatePowerRing();
+    }
+    if (state === 'simulating') {
+      acc += dt;
+      while (acc >= FIXED) { stepPhysics(FIXED); acc -= FIXED; }
+      simTime += dt;
+      checkSimEnd(dt);
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- 输入 ----------
+  function toLogic(e) {
+    var r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * CW - PAD, y: (e.clientY - r.top) / r.height * CW - PAD };
+  }
+
+  cv.addEventListener('pointerdown', function (e) {
+    if (state !== 'aim') return;
+    var p = toLogic(e), cur = currentCover();
+    if (!cur) return;
+    var hx = cur.x - Math.cos(aimAngle) * HANDLE_LEN;
+    var hy = cur.y - Math.sin(aimAngle) * HANDLE_LEN;
+    if (Math.hypot(p.x - hx, p.y - hy) <= HANDLE_R + 18) {
+      dragging = true;
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+  });
+
+  cv.addEventListener('pointermove', function (e) {
+    if (!dragging || state !== 'aim') return;
+    var p = toLogic(e), cur = currentCover();
+    if (!cur) return;
+    var vx = cur.x - p.x, vy = cur.y - p.y;
+    if (Math.hypot(vx, vy) > 6) aimAngle = Math.atan2(vy, vx);
+  });
+
+  function endDrag(e) {
+    if (!dragging) return;
+    dragging = false;
+    try { cv.releasePointerCapture(e.pointerId); } catch (err) {}
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+
+  function overCancel(x, y) {
+    var r = cancelBtn.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    return Math.hypot(x - cx, y - cy) <= r.width / 2 + 8;
+  }
+  function hideCancel() { cancelBtn.classList.remove('show'); cancelBtn.classList.remove('over'); }
+
+  powerBtn.addEventListener('pointerdown', function (e) {
+    if (state !== 'aim') return;
+    e.preventDefault();
+    state = 'charging'; power = 0; updatePowerRing(); updateControls();
+    cancelBtn.classList.add('show');
+    try { powerBtn.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  powerBtn.addEventListener('pointermove', function (e) {
+    if (state !== 'charging') return;
+    if (overCancel(e.clientX, e.clientY)) cancelBtn.classList.add('over');
+    else cancelBtn.classList.remove('over');
+  });
+  function cancelCharge(e) {
+    if (state !== 'charging') return;
+    try { powerBtn.releasePointerCapture(e.pointerId); } catch (err) {}
+    hideCancel();
+    state = 'aim'; power = 0;
+    updatePowerRing(); updateControls();
+  }
+  function releaseCharge(e) {
+    if (state !== 'charging') return;
+    try { powerBtn.releasePointerCapture(e.pointerId); } catch (err) {}
+    hideCancel();
+    if (overCancel(e.clientX, e.clientY)) { cancelCharge(e); return; }
+    powerRing.style.background = 'conic-gradient(rgba(255,255,255,.1) 0deg)';
+    launch();
+  }
+  powerBtn.addEventListener('pointerup', releaseCharge);
+  powerBtn.addEventListener('pointercancel', function (e) { hideCancel(); cancelCharge(e); });
+
+  drawBtn.addEventListener('click', requestDraw);
+
+  // ---------- 首页向导：模式 → 玩法 → 赛制 ----------
+  var FORMATS = [3,5,7,9,11,13,15,17,19,21];
+  var ITEM_H = 40;
+  var wheelIndex = 0, wheelTimer = null, pendingMode = 'local';
+  var panelMode = document.getElementById('panelMode');
+  var panelPlay = document.getElementById('panelPlay');
+  var panelFormat = document.getElementById('panelFormat');
+  var wheelList = document.getElementById('wheelList');
+  var winNote = document.getElementById('winNote');
+
+  function formatLabel(n) { return n + '局' + ((n + 1) / 2) + '胜'; }
+
+  function buildWheel() {
+    var html = '';
+    for (var i = 0; i < FORMATS.length; i++) html += '<div class="wheel-item" data-i="' + i + '">' + FORMATS[i] + '</div>';
+    wheelList.innerHTML = html;
+  }
+  function paintWheel() {
+    var items = wheelList.children;
+    for (var i = 0; i < items.length; i++) items[i].classList.toggle('cur', i === wheelIndex);
+    winNote.textContent = '共 ' + FORMATS[wheelIndex] + ' 局 · 先赢 ' + ((FORMATS[wheelIndex] + 1) / 2) + ' 局获胜';
+  }
+  function setWheelIndex(i) {
+    wheelIndex = Math.max(0, Math.min(FORMATS.length - 1, i));
+    wheelList.scrollTop = wheelIndex * ITEM_H;
+    paintWheel();
+  }
+  function showPanel(p) {
+    panelMode.classList.toggle('hidden', p !== 'mode');
+    panelPlay.classList.toggle('hidden', p !== 'play');
+    panelFormat.classList.toggle('hidden', p !== 'format');
+    if (p === 'format') setTimeout(function () { setWheelIndex(wheelIndex); }, 0);
+  }
+
+  buildWheel();
+  paintWheel();
+
+  document.getElementById('modeLocal').addEventListener('click', function () { pendingMode = 'local'; showPanel('play'); });
+  document.getElementById('modeOnline').addEventListener('click', function () { pendingMode = 'online'; showPanel('play'); });
+  document.getElementById('playBack').addEventListener('click', function () { showPanel('mode'); });
+  document.getElementById('formatBack').addEventListener('click', function () { showPanel('play'); });
+
+  [].forEach.call(document.querySelectorAll('.playcard[data-play]'), function (card) {
+    card.addEventListener('click', function () { showPanel('format'); });
+  });
+
+  wheelList.addEventListener('scroll', function () {
+    wheelIndex = Math.max(0, Math.min(FORMATS.length - 1, Math.round(wheelList.scrollTop / ITEM_H)));
+    paintWheel();
+    if (wheelTimer) clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(function () { wheelList.scrollTop = wheelIndex * ITEM_H; }, 140);
+  });
+  wheelList.addEventListener('click', function (e) {
+    var t = e.target.closest('.wheel-item');
+    if (!t) return;
+    var i = Number(t.getAttribute('data-i'));
+    wheelIndex = i; setWheelIndex(i);
+  });
+
+  document.getElementById('formatConfirm').addEventListener('click', function () {
+    bestOf = FORMATS[wheelIndex];
+    if (pendingMode === 'online') {
+      var q = [];
+      try { var sc = localStorage.getItem('dangai_sharecode') || ''; if (sc) q.push('sharecode=' + encodeURIComponent(sc)); } catch (e) {}
+      q.push('bestOf=' + bestOf);
+      location.href = 'online.html?' + q.join('&');
+    } else {
+      startGame();
+    }
+  });
+
+  function resize() {
+    var aw = stage.clientWidth - 4, ah = stage.clientHeight - 4;
+    var scale = Math.min(aw / CW, ah / CW);
+    cv.style.width = Math.floor(CW * scale) + 'px';
+    cv.style.height = Math.floor(CW * scale) + 'px';
+  }
+  window.addEventListener('resize', resize);
+
+  resetCovers(); resize(); updateHUD(); updateControls();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
